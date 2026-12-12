@@ -632,7 +632,37 @@ def repair_chunk(start, chunk, obstacles, margin: float = MARGIN) -> np.ndarray:
     ``radius + margin`` from every obstacle.
     """
     # BEGIN BONUS
-    raise NotImplementedError("Bonus chưa làm")
+    # --- Chuẩn bị kết quả mặc định ---
+    # Tạo chunk toàn bước [0, 0]; bước nào không an toàn thì robot đứng yên.
+    repaired = np.zeros((H, 2), dtype=float)
+    # Chunk sai hợp đồng thì không kiểm tra được bước nào.
+    if not check_contract(chunk):
+        # Trả chunk đứng yên để kết quả vẫn đúng shape (H, 2).
+        return repaired
+
+    # --- Chuẩn hóa đầu vào ---
+    # Chuyển điểm bắt đầu sang NumPy array.
+    p = np.asarray(start, dtype=float)
+    # Chuyển action chunk sang NumPy array.
+    arr = np.asarray(chunk, dtype=float)
+
+    # --- Giữ phần đầu an toàn dài nhất ---
+    # Duyệt từng bước theo đúng thứ tự thực thi.
+    for i, v in enumerate(arr):
+        # Đóng gói một bước thành mảng (1, 2) để dùng lại các hàm kiểm tra.
+        step = v[None, :]
+        # Bước không an toàn nếu vi phạm speed/workspace hoặc đoạn quét chạm vật cản.
+        if limit_reasons(p, step) or swept_collision(p, step, obstacles, margin=margin):
+            # Dừng tại đây; bước này và mọi bước sau giữ nguyên [0, 0].
+            break
+        # Chép bước an toàn vào kết quả.
+        repaired[i] = v
+        # Cập nhật vị trí hiện tại cho bước kiểm tra tiếp theo.
+        p = p + v
+
+    # --- Trả kết quả ---
+    # Trả chunk đã sửa.
+    return repaired
     # END BONUS
 
 
@@ -643,5 +673,21 @@ def blend_switch(prev_step, chunk, n: int = 3) -> np.ndarray:
     The blended chunk must still go through ``guard`` before it runs.
     """
     # BEGIN BONUS
-    raise NotImplementedError("Bonus chưa làm")
+    # --- Chuẩn hóa đầu vào ---
+    # Chuyển bước đã thực thi gần nhất sang NumPy array.
+    previous = np.asarray(prev_step, dtype=float)
+    # Tạo bản sao của chunk để không sửa dữ liệu đầu vào.
+    blended = np.array(chunk, dtype=float)
+
+    # --- Trộn các bước đầu sau khi đổi quyền ---
+    # Chỉ trộn tối đa n bước và không vượt quá chiều dài chunk.
+    for i in range(min(n, len(blended))):
+        # Trọng số của chunk mới tăng dần theo chỉ số bước.
+        a = (i + 1) / (n + 1)
+        # Nội suy tuyến tính giữa bước cũ và bước mới.
+        blended[i] = (1.0 - a) * previous + a * blended[i]
+
+    # --- Trả kết quả ---
+    # Trả chunk đã làm mượt; vẫn phải qua guard trước khi chạy.
+    return blended
     # END BONUS

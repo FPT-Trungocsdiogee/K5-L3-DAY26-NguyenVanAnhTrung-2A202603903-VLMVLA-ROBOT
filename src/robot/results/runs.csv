@@ -6,3 +6,8 @@ time,command,commit,solution_sha,outcome
 2026-12-12T17:10:40+07:00,margin,a33efaf,3cfd70bb49eb,"lần 1, chọn margin 0.0, eval 4/5, 0 s"
 2026-12-12T17:19:45+07:00,predict C,a33efaf,3cfd70bb49eb,145 ký tự
 2026-12-12T17:20:22+07:00,arm,a33efaf,3cfd70bb49eb,"lần 1, chọn body_guard, eval 3/5, 38 s"
+2026-12-12T20:13:17+07:00,predict E,2f7e6e8,cdefc316090e,144 ký tự
+2026-12-12T20:13:18+07:00,handback,2f7e6e8,cdefc316090e,"lần 1, 15/15 eval tới đích, 1 s"
+2026-12-12T20:30:26+07:00,ensemble,2f7e6e8,cdefc316090e,"AUROC ksample 0.71 acc 0.63, 9 s"
+2026-12-12T20:32:15+07:00,jerk,2f7e6e8,cdefc316090e,switch 0.0712 boundary 0.0423
+2026-12-12T20:32:41+07:00,latency,2f7e6e8,cdefc316090e,this_cpu 0.065 ms -> d 1
