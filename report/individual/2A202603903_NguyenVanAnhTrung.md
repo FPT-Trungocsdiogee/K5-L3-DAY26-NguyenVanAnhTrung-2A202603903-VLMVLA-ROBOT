@@ -10,7 +10,7 @@ Lấy số đo từ `src/robot/results.json` và `src/robot/results/*.csv`. Mọ
 
 | TN | Dự đoán (chép từ `results.json`) | Kết quả đo | Đúng / sai | Vì sao |
 |---|---|---|---|---|
-| A | <điền dự đoán A> | <điền> | <điền> | <điền> |
+| A | Khi hạ tau, đổi 3 va chạm lấy 2 takeover | Guard bật, seed tuning: va chạm 0/5 ở cả 4 mức τ; takeover/lần 0,2 (τ = ∞; 0,05; 0,02) và 1,2 (τ = 0,01) | Sai về va chạm; đúng về hướng tăng takeover khi hạ τ xuống 0,01 | Với τ = ∞, guard đã cho 0/5 va chạm và 0 lỗi trong lượt chạy, nên hạ τ không còn va chạm nào để đổi; τ = 0,01 chỉ thêm takeover do cổng bất định |
 | B | <điền dự đoán B> | <điền> | <điền> | <điền> |
 | C | <điền dự đoán C> | <điền> | <điền> | <điền> |
 | E | <điền dự đoán E> | <điền> | <điền> | <điền> |
@@ -21,13 +21,15 @@ Seed tuning. Mỗi ô: tới đích / va chạm (trên 5), takeover/lần.
 
 | τ | ∞ (tắt) | 0,05 | 0,02 | 0,01 |
 |---|---|---|---|---|
-| TN A | <điền> | <điền> | <điền> | <điền> |
+| TN A | 5/0(/5), 0,2 | 5/0(/5), 0,2 | 5/0(/5), 0,2 | 5/0(/5), 1,2 |
+
+TN A chạy với guard bật (biên 0,025 m), tỉ lệ lỗi 0,3. Takeover/lần theo lý do (bất định / guard): 0,0 / 0,2 ở τ = ∞; 0,05; 0,02 và 1,2 / 0,0 ở τ = 0,01. Số bước trung bình 16,4 so với 17,2; `min_clearance` nhỏ nhất 0,018 m ở cả 4 mức.
 
 | Biên (m) | 0 | 0,025 | 0,05 | 0,08 |
 |---|---|---|---|---|
 | TN B | <điền> | <điền> | <điền> | <điền> |
 
-- τ được chọn: <điền>. Trên 5 seed eval: tới đích <điền>/5, va chạm <điền>/5, takeover/lần <điền>, `min_clearance` nhỏ nhất <điền> m.
+- τ được chọn: 0,02 (chọn trên tuning theo tới đích, rồi ít va chạm, rồi ít takeover; hoà với 0,05 và ∞). Trên 5 seed eval: tới đích 5/5, va chạm 0/5, takeover/lần 0,4 (bất định 0,2; guard 0,2), `min_clearance` nhỏ nhất 0,011 m.
 - Biên được chọn: <điền>. Trên 5 seed eval: tới đích <điền>/5, takeover/lần <điền>.
 - Đánh đổi va chạm ↔ takeover: <điền, có số>.
 - Vì sao guard một mình (TN B) khác guard + τ (TN A): <điền, nói về loại lỗi mỗi cổng bắt được>.
