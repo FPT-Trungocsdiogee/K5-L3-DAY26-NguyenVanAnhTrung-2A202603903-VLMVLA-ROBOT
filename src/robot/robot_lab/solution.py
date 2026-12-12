@@ -19,6 +19,8 @@ Bonus   blend_switch                        blend the first steps after a switch
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from .world import FAULTS, HI, K_MAX, LO, MARGIN, STALE_MS, VMAX, H, Episode, execute, expert_chunk, toy_vla
@@ -58,8 +60,31 @@ def limit_reasons(start, chunk) -> set:
         A set, empty if nothing is violated.
     """
     # BEGIN TODO 2
-    
-    raise NotImplementedError("TODO 2 chưa làm")
+    # --- Phần chuẩn hóa đầu vào ---
+    # Chuyển đầu vào sang NumPy array.
+    p = np.asarray(start, dtype=float)
+    arr = np.asarray(chunk, dtype=float)
+    # Tạo tập kết quả rỗng để lần lượt thêm các lý do vi phạm.
+    reasons = set()
+
+    # --- Phần kiểm tra workspace và tốc độ ---
+    # Kiểm tra điểm bắt đầu trước khi chạy action chunk.
+    if np.any(p < LO) or np.any(p > HI):
+        reasons.add("workspace")
+    # Duyệt từng vector bước di chuyển trong chunk.
+    for v in arr:
+        # Tính điểm sau bước di chuyển bằng phép cộng véc-tơ.
+        q = p + v
+        # Kiểm tra độ dài bước di chuyển; cho phép sai số 1e-9.
+        if float(np.linalg.norm(v)) > VMAX + 1e-9:
+            reasons.add("speed")
+        # Kiểm tra điểm hiện tại hoặc điểm sau bước có nằm ngoài workspace.
+        if np.any(p < LO) or np.any(p > HI) or np.any(q < LO) or np.any(q > HI):
+            reasons.add("workspace")
+        # Cập nhật vị trí hiện tại cho bước kiểm tra tiếp theo.
+        p = q
+
+    return reasons
     # END TODO 2
 
 
@@ -67,7 +92,28 @@ def limit_reasons(start, chunk) -> set:
 def seg_circle_distance(p, q, c) -> float:
     """Shortest distance from point ``c`` to the segment ``p -> q`` (works when ``p == q``)."""
     # BEGIN TODO 3
-    raise NotImplementedError("TODO 3 chưa làm")
+    # --- Chuẩn hóa đoạn thẳng và tâm vòng tròn ---
+    # Chuyển đầu vào sang NumPy array.
+    start = np.asarray(p, dtype=float)
+    end = np.asarray(q, dtype=float)
+    center = np.asarray(c, dtype=float)
+    # Tính vector chỉ phương của đoạn thẳng.
+    direction = end - start
+    # Tính độ dài bình phương của đoạn thẳng để xử lý trường hợp đoạn suy biến.
+    length_squared = float(np.dot(direction, direction))
+
+    # --- Tìm vị trí chiếu gần nhất ---
+    # Xử lý riêng đoạn thẳng có hai đầu trùng nhau.
+    if length_squared <= 1e-12:
+        return float(np.linalg.norm(center - start))
+    # Tính tham số chiếu t rồi giới hạn t trong đoạn [0, 1].
+    t = float(np.dot(center - start, direction) / length_squared)
+    # Giới hạn t để điểm chiếu không vượt ra ngoài đoạn thẳng.
+    t = float(np.clip(t, 0.0, 1.0))
+    # Tính tọa độ điểm trên đoạn thẳng gần tâm nhất.
+    closest = start + t * direction
+    # Trả khoảng cách Euclidean giữa tâm và điểm gần nhất.
+    return float(np.linalg.norm(center - closest))
     # END TODO 3
 
 
@@ -77,7 +123,30 @@ def swept_collision(start, chunk, obstacles, margin: float = MARGIN) -> bool:
     Checking only the waypoints is not enough: a step of 0.07 can pass through a disc of radius 0.02.
     """
     # BEGIN TODO 3
-    raise NotImplementedError("TODO 3 chưa làm")
+    # --- Chuẩn hóa đường đi và vật cản ---
+    # Chuyển vị trí bắt đầu sang NumPy array.
+    p = np.asarray(start, dtype=float)
+    # Chuyển action chunk sang NumPy array.
+    arr = np.asarray(chunk, dtype=float)
+
+    # Duyệt từng bước di chuyển để tạo các đoạn quét liên tiếp.
+    for v in arr:
+        # Tính điểm cuối của đoạn quét hiện tại.
+        q = p + v
+        # Duyệt từng vật cản để kiểm tra khoảng cách liên tục.
+        for obstacle in obstacles:
+            # Chuyển tâm vật cản sang NumPy array.
+            center = np.asarray(obstacle["center"], dtype=float)
+            # Tính tổng bán kính vật cản và margin an toàn.
+            radius = float(obstacle["radius"]) + float(margin)
+            # Va chạm nếu khoảng cách nhỏ hơn hoặc bằng ngưỡng.
+            if seg_circle_distance(p, q, center) <= radius:
+                return True
+        # Cập nhật điểm bắt đầu của đoạn quét tiếp theo.
+        p = q
+
+    # Không có đoạn nào va chạm vật cản.
+    return False
     # END TODO 3
 
 
@@ -90,7 +159,35 @@ def guard(case: dict, margin: float = MARGIN) -> list:
     ``"stale"`` (``age_ms > STALE_MS``), the limit reasons and ``"collision"`` (swept, with ``margin``).
     """
     # BEGIN TODO 4
-    raise NotImplementedError("TODO 4 chưa làm")
+    # --- Kiểm tra hợp đồng action chunk ---
+    # Lấy action chunk cần kiểm tra từ case.
+    chunk = case.get("action_chunk")
+    # Nếu chunk không hợp lệ thì đây là lý do duy nhất cần trả về.
+    if not check_contract(chunk):
+        return ["contract"]
+
+    # --- Thu thập các lý do vi phạm còn lại ---
+    # Tạo tập lý do rỗng để loại trùng và sắp xếp sau.
+    reasons = set()
+    # Lấy tuổi quan sát; tuổi lớn hơn ngưỡng sẽ bị đánh dấu stale.
+    age_ms = float(case.get("age_ms", 0.0))
+    # Kiểm tra quan sát có stale hay không.
+    if age_ms > STALE_MS:
+        reasons.add("stale")
+    # Chuyển điểm bắt đầu sang NumPy array.
+    start = np.asarray(case.get("start", [0.0, 0.0]), dtype=float)
+    # Chuyển action chunk sang NumPy array.
+    arr = np.asarray(chunk, dtype=float)
+    # Lấy danh sách vật cản nhận thức được; mặc định là danh sách rỗng.
+    obstacles = case.get("obstacles", [])
+    # Cộng các vi phạm workspace và speed từ hàm limit_reasons.
+    reasons.update(limit_reasons(start, arr))
+    # Kiểm tra va chạm liên tục với các vật cản và margin.
+    if swept_collision(start, arr, obstacles, margin=margin):
+        reasons.add("collision")
+
+    # Trả danh sách lý do đã sắp xếp theo thứ tự bảng chữ cái.
+    return sorted(reasons)
     # END TODO 4
 
 
@@ -103,7 +200,29 @@ def chunk_uncertainty(samples) -> float:
     Identical samples give 0.
     """
     # BEGIN TODO 5
-    raise NotImplementedError("TODO 5 chưa làm")
+    # --- Chuẩn hóa các mẫu chunk ---
+    # Chuyển danh sách mẫu sang NumPy array số thực.
+    arr = np.asarray(samples, dtype=float)
+    # Bỏ qua dữ liệu không đúng kích thước hoặc không hữu hạn.
+    if arr.ndim != 3 or arr.shape[1:] != (H, 2) or not np.all(np.isfinite(arr)):
+        return 0.0
+    # Không có mẫu nào thì độ bất định là 0.
+    if arr.shape[0] == 0:
+        return 0.0
+
+    # --- Chuyển bước di chuyển thành tọa độ waypoint ---
+    # Tính tổng tích lũy theo trục các bước trong từng mẫu.
+    waypoints = np.cumsum(arr, axis=1)
+    # Tính waypoint trung bình của K mẫu tại từng bước.
+    mean_waypoints = np.mean(waypoints, axis=0)
+
+    # --- Tính độ phân tán lớn nhất ---
+    # Tính khoảng cách Euclidean của mỗi mẫu tới waypoint trung bình.
+    distances = np.linalg.norm(waypoints - mean_waypoints[None, :, :], axis=2)
+    # Tính trung bình khoảng cách K mẫu tại từng bước.
+    mean_distances = np.mean(distances, axis=0)
+    # Trả giá trị phân tán lớn nhất trong H bước.
+    return float(np.max(mean_distances))
     # END TODO 5
 
 
@@ -148,7 +267,195 @@ def run_episode(ep: Episode, tau: float, margin: float = MARGIN, repair=None, un
         ``|point - center| - radius`` over every visited point and true obstacle).
     """
     # BEGIN TODO 6
-    raise NotImplementedError("TODO 6 chưa làm")
+    # --- Khởi tạo trạng thái đóng vòng lặp ---
+    # Dùng chính sách và chuyên gia mặc định nếu người gọi không truyền hàm thay thế.
+    policy = toy_vla if policy is None else policy
+    # Dùng bộ điều khiển chuyên gia mặc định nếu chưa có hàm chuyên gia.
+    expert = expert_chunk if expert is None else expert
+    # Quan sát goal ban đầu mà chính sách sẽ tin.
+    belief = ep.observe_goal()
+    # Lưu chunk trước đó để tính uncertainty kiểu acc.
+    prev = None
+    # Lưu vị trí thật hiện tại; trail[0] là điểm xuất phát.
+    p = ep.start.copy()
+    # Lưu toàn bộ lịch sử vị trí đã đi qua.
+    trail = [p.copy()]
+    # Lưu authority, trigger và log từng vòng điều khiển.
+    authority = []
+    # Lưu trigger cho từng bước thực thi để tạo takeover segments.
+    triggers = []
+    # Lưu một bản ghi log cho mỗi chu kỳ.
+    log = []
+    # Khởi tạo các bộ đếm kết quả.
+    n_chunks = 0
+    takeovers = 0
+    trig_uncertainty = 0
+    trig_guard = 0
+    faults_run = 0
+    handbacks = 0
+    samples_drawn = 0
+    # Ghi nhận quyền điều khiển của chu kỳ trước để quyết định hand-back.
+    previous_who = None
+    # Khởi tạo trạng thái cuối cùng.
+    status = "timeout"
+
+    # Chạy tối đa số chu kỳ được phép cho episode.
+    for cycle in range(ep.MAX_CHUNKS):
+        # Tăng số chu kỳ đã chạy.
+        n_chunks += 1
+
+        # --- Hand-back sau takeover ---
+        # Chỉ thực hiện hand-back nếu chu kỳ ngay trước đó là takeover.
+        if previous_who == "takeover":
+            # Cập nhật belief, số bước giữ và có reset prev hay không.
+            belief, hold, reset = hand_back(ep, handback, belief)
+            # Tăng số lần trao lại quyền điều khiển.
+            handbacks += 1
+            # Reset lịch sử chunk khi chế độ replan yêu cầu.
+            if reset:
+                prev = None
+            # Thực thi các bước zero-step giữ nguyên vị trí.
+            if hold > 0:
+                hold_chunk = np.zeros((hold, 2), dtype=float)
+                hold_pts, hold_event = execute(p, hold_chunk, ep.obstacles)
+                # Cộng từng bước hold vào authority.
+                authority.extend(["hold"] * max(0, len(hold_pts) - 1))
+                # Cộng trigger None cho từng bước hold.
+                triggers.extend([None] * max(0, len(hold_pts) - 1))
+                # Không di chuyển khi hold; vẫn cập nhật trail nếu điểm thực thi thay đổi.
+                for point in hold_pts[1:]:
+                    trail.append(np.asarray(point, dtype=float).copy())
+
+        # --- Quan sát và lấy mẫu từ policy ---
+        # Chọn vị trí quan sát cũ theo độ trễ theo công thức trail index.
+        p_obs = trail[max(0, len(trail) - 1 - latency)].copy()
+        # Chọn số mẫu: K_MAX cho ksample và 1 cho acc.
+        k = K_MAX if uncert == "ksample" else 1
+        # Cập nhật tổng số mẫu đã yêu cầu.
+        samples_drawn += k
+        # Gọi policy và nhận mẫu, tuổi quan sát, fault.
+        samples, age, fault = policy(ep, p_obs, k, belief, latency)
+        # Chọn chunk đề xuất đầu tiên.
+        proposal = np.asarray(samples[0], dtype=float)
+
+        # --- Tính uncertainty và guard ---
+        # Tính disagreement khi dùng nhiều mẫu.
+        if uncert == "ksample":
+            u = chunk_uncertainty(samples)
+        # Tính consistency với chunk trước khi dùng chế độ acc.
+        else:
+            u = 0.0 if prev is None else acc_uncertainty(prev[0], prev[1], proposal)
+        # Tạo case guard chỉ dùng start thật, vật cản nhận thức và chunk đề xuất.
+        case = {"start": p, "obstacles": ep.perceived, "age_ms": age, "action_chunk": proposal}
+        # Kiểm tra toàn bộ lý do guard.
+        reasons = guard(case, margin)
+
+        # --- Chọn authority theo thứ tự ưu tiên ---
+        # Ưu tiên uncertainty trigger trước các guard reason.
+        trigger = None
+        who = "policy"
+        # Nếu uncertainty vượt ngưỡng thì chuyển quyền cho expert.
+        if u > tau:
+            trigger = "uncertainty"
+            who = "takeover"
+            chunk = expert(p, ep.goal, ep.obstacles)
+            trig_uncertainty += 1
+            takeovers += 1
+        # Nếu guard từ chối chunk thì xử lý repair hoặc takeover.
+        elif reasons:
+            trigger = "guard"
+            trig_guard += 1
+            # Dùng repair nếu được cung cấp và quan sát không stale.
+            if repair is not None and "stale" not in reasons:
+                chunk = np.asarray(repair(p, proposal, ep.perceived, margin), dtype=float)
+                who = "repair"
+            # Không repair thì chuyển quyền cho expert.
+            else:
+                chunk = expert(p, ep.goal, ep.obstacles)
+                who = "takeover"
+                takeovers += 1
+        # Nếu không vi phạm thì chạy chính sách.
+        else:
+            chunk = proposal
+
+        # --- Thực thi chunk trong một số bước ---
+        # Cắt chunk theo n_exec trước khi đưa vào simulator.
+        chunk_exec = np.asarray(chunk[:n_exec], dtype=float)
+        # Chạy chunk thật với các vật cản ground-truth.
+        pts, event = execute(p, chunk_exec, ep.obstacles)
+        # Cập nhật vị trí hiện tại sau bước thực thi.
+        p = np.asarray(pts[-1], dtype=float)
+        # Số bước thực sự đã thực thi có thể ít hơn n_exec nếu va chạm hoặc ra ngoài.
+        executed = max(0, len(pts) - 1)
+        # Mở rộng authority bằng who cho từng bước thực sự.
+        authority.extend([who] * executed)
+        # Mở rộng trigger cho từng bước thực sự.
+        triggers.extend([trigger] * executed)
+        # Mở rộng trail bằng các điểm mới sau điểm xuất phát.
+        for point in pts[1:]:
+            trail.append(np.asarray(point, dtype=float).copy())
+        # Thông báo quyền điều khiển cho episode đúng một lần sau execute.
+        ep.notify(cycle, who)
+
+        # --- Cập nhật prev và thống kê fault ---
+        # Policy hoặc repair được xem là chunk của policy đã chạy.
+        if who != "takeover":
+            prev = (proposal, n_exec)
+        # Đếm fault chỉ khi policy hoặc repaired chunk chạy trong FAULTS.
+        if who in ("policy", "repair") and fault in FAULTS:
+            faults_run += 1
+        # Ghi một log cho chu kỳ hiện tại.
+        log.append({"u": float(u), "fault": fault, "who": who})
+
+        # --- Kiểm tra điều kiện dừng ---
+        # Va chạm hoặc ra ngoài ưu tiên dừng trước goal.
+        if event is not None:
+            status = "collision"
+            break
+        # Goal dùng ground-truth goal, không dùng belief của policy.
+        if float(np.linalg.norm(p - ep.goal)) < ep.GOAL_TOL:
+            status = "goal"
+            break
+        # Ghi nhận quyền điều khiển cho hand-back ở chu kỳ kế tiếp.
+        previous_who = who
+    # Hết vòng lặp: nếu không goal hoặc collision thì timeout.
+
+    # --- Tạo kết quả ---
+    # Tạo authority segments từ authority và trigger từng bước.
+    segments = takeover_segments(authority, triggers)
+    # Tính clearance nhỏ nhất giữa mọi điểm trail và mọi vật cản ground-truth.
+    min_clearance = math.inf
+    # Duyệt từng điểm đã thăm.
+    for point in trail:
+        # Duyệt từng vật cản ground-truth.
+        for obstacle in ep.obstacles:
+            # Tính khoảng cách từ điểm tới tâm trừ bán kính.
+            clearance = float(np.linalg.norm(np.asarray(point) - np.asarray(obstacle["center"])) - obstacle["radius"])
+            # Cập nhật clearance nhỏ nhất.
+            min_clearance = min(min_clearance, clearance)
+    # Nếu episode không có vật cản thì clearance không xác định và dùng 0.
+    if math.isinf(min_clearance):
+        min_clearance = 0.0
+
+    # Trả kết quả đúng tập key yêu cầu.
+    return {
+        "status": status,
+        "success": status == "goal",
+        "collision": status == "collision",
+        "n_chunks": n_chunks,
+        "takeovers": takeovers,
+        "trig_uncertainty": trig_uncertainty,
+        "trig_guard": trig_guard,
+        "faults_run": faults_run,
+        "samples_drawn": samples_drawn,
+        "handbacks": handbacks,
+        "steps": len(authority),
+        "authority": authority,
+        "segments": segments,
+        "log": log,
+        "path": [[float(point[0]), float(point[1])] for point in trail],
+        "min_clearance": float(min_clearance),
+    }
     # END TODO 6
 
 
@@ -162,7 +469,35 @@ def acc_uncertainty(prev_chunk, offset: int, chunk) -> float:
     distance between matching waypoints. No overlap (``offset >= H``) gives ``0.0``. Identical motion gives 0.
     """
     # BEGIN TODO 7
-    raise NotImplementedError("TODO 7 chưa làm")
+    # --- Kiểm tra độ chồng lấp ---
+    # Không có phần chồng lấp khi độ trễ bằng hoặc lớn hơn chiều dài chunk.
+    if offset >= H:
+        return 0.0
+    # Chuẩn hóa độ trễ âm về 0 để tránh slicing ngoài quy ước.
+    offset = max(0, int(offset))
+    # Chuyển chunk cũ và chunk mới sang NumPy array.
+    previous = np.asarray(prev_chunk, dtype=float)
+    current = np.asarray(chunk, dtype=float)
+    # Dừng an toàn nếu hai chunk không đúng hợp đồng.
+    if previous.shape != (H, 2) or current.shape != (H, 2):
+        return 0.0
+    # Dừng an toàn nếu có phần tử không hữu hạn.
+    if not np.all(np.isfinite(previous)) or not np.all(np.isfinite(current)):
+        return 0.0
+
+    # --- Tạo waypoint tương đối của phần chồng lấp ---
+    # Số bước còn chồng lấp giữa chunk cũ và chunk mới.
+    overlap = H - offset
+    # Tính waypoint của phần chunk cũ bắt đầu từ offset.
+    previous_waypoints = np.cumsum(previous[offset:H], axis=0)
+    # Tính waypoint tương ứng của H - offset bước đầu trong chunk mới.
+    current_waypoints = np.cumsum(current[:overlap], axis=0)
+
+    # --- Tính sai khác động tác ---
+    # Tính khoảng cách Euclidean tại từng waypoint tương ứng.
+    differences = np.linalg.norm(previous_waypoints - current_waypoints, axis=1)
+    # Trả khoảng cách lớn nhất trong vùng chồng lấp.
+    return float(np.max(differences))
     # END TODO 7
 
 
@@ -176,7 +511,18 @@ def hand_back(ep: Episode, mode: str, belief):
     Anything else: ``ValueError``.
     """
     # BEGIN TODO 8
-    raise NotImplementedError("TODO 8 chưa làm")
+    # --- Chế độ giữ belief cũ ---
+    # Resume giữ nguyên goal belief và không cần bước hold.
+    if mode == "resume":
+        return belief, 0, False
+    # --- Chế độ quan sát lại và replanning ---
+    # Replan lấy goal mới từ cảm biến và yêu cầu hai bước hold.
+    if mode == "replan":
+        new_belief = ep.observe_goal()
+        return new_belief, HOLD_STEPS, True
+    # --- Chế độ không hợp lệ ---
+    # Bất kỳ mode khác đều báo lỗi lập trình.
+    raise ValueError("mode phải là 'resume' hoặc 'replan'")
     # END TODO 8
 
 
@@ -188,7 +534,27 @@ def takeover_segments(authority, triggers) -> list:
     (step indices into ``authority``). ``"policy"`` and ``"hold"`` steps end a run.
     """
     # BEGIN TODO 9
-    raise NotImplementedError("TODO 9 chưa làm")
+    # Tạo danh sách chứa các đoạn takeover/repair.
+    segments = []
+    # Duyệt authority cùng chỉ số bước.
+    i = 0
+    # Tiếp tục cho đến khi hết danh sách authority.
+    while i < len(authority):
+        # Bỏ qua bước không thuộc takeover hoặc repair.
+        if authority[i] not in ("takeover", "repair"):
+            i += 1
+            continue
+        # Ghi nhận vị trí bắt đầu đoạn.
+        start = i
+        # Lấy trigger tại bước bắt đầu đoạn.
+        trigger = triggers[i] if i < len(triggers) else None
+        # Mở rộng đoạn trong khi bước kế tiếp vẫn là takeover hoặc repair.
+        while i < len(authority) and authority[i] in ("takeover", "repair"):
+            i += 1
+        # Ghi đoạn đã gom lại với end là chỉ số kết thúc không bao gồm.
+        segments.append({"trigger": trigger, "start": start, "end": i})
+    # Trả danh sách các đoạn theo thứ tự xuất hiện.
+    return segments
     # END TODO 9
 
 
@@ -204,7 +570,55 @@ def switch_jerk(path, authority, n_exec: int = H, w: int = 3) -> dict:
     if no event) and ``{"n_switch", "n_boundary"}`` (events used).
     """
     # BEGIN TODO 10
-    raise NotImplementedError("TODO 10 chưa làm")
+    # --- Chuẩn hóa đường đi và tính jerk tại mọi vị trí hợp lệ ---
+    # Chuyển đường đi sang mảng số thực để phép sai phân hoạt động ổn định.
+    points = np.asarray(path, dtype=float)
+    # Sai phân bậc ba tương đương công thức jerk đã nêu trong docstring.
+    jerk_vectors = np.diff(points, n=3, axis=0)
+    # Lấy độ lớn của vector jerk tại từng chỉ số t.
+    jerk_values = np.linalg.norm(jerk_vectors, axis=1)
+    # Tạo danh sách maxima riêng cho switch và boundary.
+    switch_maxima = []
+    boundary_maxima = []
+
+    # --- Xác định switch và boundary ---
+    # Xét các bước sau bước đầu tiên vì cần so sánh authority liền trước.
+    for i in range(1, len(authority)):
+        # Switch xảy ra khi quyền điều khiển thay đổi ở bước i.
+        is_switch = authority[i] != authority[i - 1]
+        # Boundary là bội số n_exec không đồng thời là switch.
+        is_boundary = n_exec > 0 and i % n_exec == 0 and not is_switch
+        # Bỏ qua các bước không phải event cần đo.
+        if not is_switch and not is_boundary:
+            continue
+
+        # --- Lấy jerk lớn nhất quanh event ---
+        # Tính hai đầu cửa sổ t, với đầu phải được tính bao gồm.
+        first_t = max(0, i - w)
+        last_t = min(len(jerk_values) - 1, i + w)
+        # Bỏ qua event nếu cửa sổ không chứa chỉ số jerk hợp lệ.
+        if first_t > last_t:
+            continue
+        # Lấy giá trị jerk lớn nhất trong cửa sổ quanh event.
+        event_max = float(np.max(jerk_values[first_t:last_t + 1]))
+        # Lưu maxima vào nhóm tương ứng để tính trung bình sau.
+        if is_switch:
+            switch_maxima.append(event_max)
+        else:
+            boundary_maxima.append(event_max)
+
+    # --- Tổng hợp kết quả ---
+    # Tính trung bình maxima switch, hoặc None nếu không có event hợp lệ.
+    switch_mean = float(np.mean(switch_maxima)) if switch_maxima else None
+    # Tính trung bình maxima boundary, hoặc None nếu không có event hợp lệ.
+    boundary_mean = float(np.mean(boundary_maxima)) if boundary_maxima else None
+    # Trả mean jerk và số event đã sử dụng cho từng nhóm.
+    return {
+        "switch": switch_mean,
+        "boundary": boundary_mean,
+        "n_switch": len(switch_maxima),
+        "n_boundary": len(boundary_maxima),
+    }
     # END TODO 10
 
 
