@@ -2,3 +2,7 @@ time,command,commit,solution_sha,outcome
 2026-12-12T12:53:51+07:00,predict A,1662927,3cfd70bb49eb,40 ký tự
 2026-12-12T12:53:51+07:00,tau,1662927,3cfd70bb49eb,"lần 1, chọn tau 0.02, eval 5/5, 0 s"
 2026-12-12T14:10:42+07:00,tau,1662927,3cfd70bb49eb,"lần 2, chọn tau 0.02, eval 5/5, 0 s"
+2026-12-12T17:10:39+07:00,predict B,a33efaf,3cfd70bb49eb,99 ký tự
+2026-12-12T17:10:40+07:00,margin,a33efaf,3cfd70bb49eb,"lần 1, chọn margin 0.0, eval 4/5, 0 s"
+2026-12-12T17:19:45+07:00,predict C,a33efaf,3cfd70bb49eb,145 ký tự
+2026-12-12T17:20:22+07:00,arm,a33efaf,3cfd70bb49eb,"lần 1, chọn body_guard, eval 3/5, 38 s"
