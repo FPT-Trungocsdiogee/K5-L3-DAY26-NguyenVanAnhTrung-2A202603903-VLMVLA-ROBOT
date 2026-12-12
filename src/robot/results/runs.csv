@@ -11,3 +11,5 @@ time,command,commit,solution_sha,outcome
 2026-12-12T20:30:26+07:00,ensemble,2f7e6e8,cdefc316090e,"AUROC ksample 0.71 acc 0.63, 9 s"
 2026-12-12T20:32:15+07:00,jerk,2f7e6e8,cdefc316090e,switch 0.0712 boundary 0.0423
 2026-12-12T20:32:41+07:00,latency,2f7e6e8,cdefc316090e,this_cpu 0.065 ms -> d 1
+2026-12-12T20:52:27+07:00,margin --repair,3a4d8ef,cdefc316090e,"lần 2, chọn margin 0.0, eval 4/5, 1 s"
+2026-12-12T20:52:43+07:00,handback --operator,3a4d8ef,cdefc316090e,"lần 2, 24/25 eval tới đích, 1 s"
