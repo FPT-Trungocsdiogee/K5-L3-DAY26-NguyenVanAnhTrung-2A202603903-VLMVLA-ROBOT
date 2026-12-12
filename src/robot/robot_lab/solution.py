@@ -37,7 +37,13 @@ def check_contract(chunk) -> bool:
     ``None`` entries (how JSON stores NaN) count as not finite. Never raise: return False for anything odd.
     """
     # BEGIN TODO 1
-    raise NotImplementedError("TODO 1 chưa làm")
+    try:
+        arr = np.asarray(chunk, dtype=float) #Chuyển từ chunk (list) sang chunk(np.array)  
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+    #Kết quả = (shape đúng (8,2)) and (all(isfinite): Kiểm tra mọi phần tử đều hữu hạn)
+    return bool(arr.shape == (H, 2) and np.all(np.isfinite(arr)))
     # END TODO 1
 
 
@@ -52,6 +58,7 @@ def limit_reasons(start, chunk) -> set:
         A set, empty if nothing is violated.
     """
     # BEGIN TODO 2
+    
     raise NotImplementedError("TODO 2 chưa làm")
     # END TODO 2
 
