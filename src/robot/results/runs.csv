@@ -13,3 +13,5 @@ time,command,commit,solution_sha,outcome
 2026-12-12T20:32:41+07:00,latency,2f7e6e8,cdefc316090e,this_cpu 0.065 ms -> d 1
 2026-12-12T20:52:27+07:00,margin --repair,3a4d8ef,cdefc316090e,"lần 2, chọn margin 0.0, eval 4/5, 1 s"
 2026-12-12T20:52:43+07:00,handback --operator,3a4d8ef,cdefc316090e,"lần 2, 24/25 eval tới đích, 1 s"
+2026-12-12T22:07:51+07:00,tau,b3a92e7,cdefc316090e,"lần 3, chọn tau 0.02, eval 5/5, 0 s"
+2026-12-12T22:08:27+07:00,arm,b3a92e7,cdefc316090e,"lần 2, chọn body_guard, eval 3/5, 34 s"
